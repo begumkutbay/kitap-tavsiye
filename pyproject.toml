@@ -4,7 +4,7 @@ version = "2.0.0"
 description = "Okuduklarına göre kitap öneren masaüstü ve mobil uygulama"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["flet==1.2.0", "httpx>=0.28"]
+dependencies = ["flet==1.2.0", "httpx>=0.28; platform_system != 'Emscripten'"]
 
 [dependency-groups]
 dev = ["flet[all]==1.2.0", "pytest>=8", "ruff>=0.8"]
@@ -12,6 +12,9 @@ dev = ["flet[all]==1.2.0", "pytest>=8", "ruff>=0.8"]
 [tool.flet]
 org = "com.kitaptavsiye"
 product = "Kitap Tavsiye"
+
+[tool.flet.web]
+pwa_short_name = "Kitap Tavsiye"
 
 [tool.flet.app]
 path = "src"

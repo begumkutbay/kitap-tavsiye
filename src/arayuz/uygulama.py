@@ -3,9 +3,9 @@
 import asyncio
 
 import flet as ft
-import httpx
 
 from kitap import internet
+from kitap.ag import AgHatasi, Istemci
 from kitap.depo import Depo
 from kitap.model import Kitap
 
@@ -27,6 +27,9 @@ SEKMELER = [
 class Uygulama:
     def __init__(self, page: ft.Page, depo: Depo):
         self.page, self.depo = page, depo
+        self.tek_kisilik = page.pyodide
+        # Tarayıcıda aynı sunucuyu birden çok kişi kullanabilir; orada oturum hatırlanmaz.
+        self.hatirla = self.tek_kisilik or not page.web
         self.kimlik: int | None = None
         self.sekme = 0
         self.son_en = page.width
@@ -36,8 +39,7 @@ class Uygulama:
         page.on_view_pop = lambda e: self.geri()
         page.on_resize = lambda e: self._boyut_degisti()
 
-        # Tarayıcıda aynı sunucuyu birden çok kişi kullanabilir; oturum hatırlanmaz.
-        kayitli = None if page.web else depo.oturum()
+        kayitli = depo.oturum() if self.hatirla else None
         if kayitli and depo.kullanici(kayitli):
             self.oturum_ac(kayitli)
         else:
@@ -46,7 +48,7 @@ class Uygulama:
     # --- oturum -----------------------------------------------------------
     def oturum_ac(self, kimlik: int):
         self.kimlik, self.sekme = kimlik, 0
-        if not self.page.web:
+        if self.hatirla:
             self.depo.oturum_kaydet(kimlik)
         self._tema_uygula()
         self.kesfet, self.listem = Kesfet(self), ekranlar.Listem(self)
@@ -74,7 +76,7 @@ class Uygulama:
 
     def oturum_kapat(self):
         self.kimlik = None
-        if not self.page.web:
+        if self.hatirla:
             self.depo.oturum_kaydet(None)
         self.page.theme_mode = ft.ThemeMode.DARK
         self.giris_genis = self.genis
@@ -168,13 +170,16 @@ class Uygulama:
     async def _kapaklari_getir(self):
         """Katalog kapaklarını arka planda, her kitap için bir kez arar."""
         eksik = self.depo.kapaksizlar()
-        bulunan = 0
-        async with httpx.AsyncClient(timeout=12, follow_redirects=True) as istemci:
+        bulunan = hata = 0
+        async with Istemci() as istemci:
             for k in eksik:
                 try:
                     url = await internet.kapak_bul(k, istemci)
-                except (httpx.HTTPError, ValueError):
-                    break  # bağlantı yok ya da servis yoğun; sonraki açılışta sürer
+                except (AgHatasi, ValueError):
+                    hata += 1
+                    if hata == 5:
+                        break  # bağlantı yok ya da servis yoğun; sonraki açılışta sürer
+                    continue
                 self.depo.kapak_kaydet(k.id, url)
                 bulunan += bool(url)
                 await asyncio.sleep(0.4)

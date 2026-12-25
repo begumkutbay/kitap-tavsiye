@@ -6,8 +6,7 @@
 import asyncio
 from urllib.parse import quote, quote_plus
 
-import httpx
-
+from .ag import Istemci
 from .metin import sadelestir
 from .model import Kitap
 
@@ -70,10 +69,10 @@ def _open_librarydan(d: dict) -> Kitap | None:
     )
 
 
-async def ara(sorgu: str, adet: int = 20, istemci: httpx.AsyncClient | None = None) -> list[Kitap]:
+async def ara(sorgu: str, adet: int = 20, istemci=None) -> list[Kitap]:
     """İki servisi birlikte arar, tekrarları eler. Biri çökerse diğeri yeter."""
     kendi = istemci is None
-    istemci = istemci or httpx.AsyncClient(timeout=12, follow_redirects=True)
+    istemci = istemci or Istemci()
 
     async def getir(url: str, params: dict) -> dict:
         yanit = await istemci.get(url, params=params)
@@ -112,11 +111,11 @@ async def ara(sorgu: str, adet: int = 20, istemci: httpx.AsyncClient | None = No
     return sonuc[:adet]
 
 
-async def kapak_bul(k: Kitap, istemci: httpx.AsyncClient) -> str:
+async def kapak_bul(k: Kitap, istemci) -> str:
     """Kitabın kapak adresi; güvenilir eşleşme yoksa boş metin.
 
     Yanlış kapak göstermemek için ad ve yazar soyadı birebir tutmalıdır.
-    Servise ulaşılamazsa httpx.HTTPError yükselir, sonra yeniden denenebilir.
+    Servise ulaşılamazsa ag.AgHatasi yükselir, sonra yeniden denenebilir.
     """
     ad, soyad = sadelestir(k.baslik), sadelestir(k.yazar).split()[-1]
     soyad = soyad[:4]  # Dostoyevski / Dostoevsky gibi yazım farkları

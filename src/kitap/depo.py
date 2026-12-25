@@ -85,6 +85,14 @@ class Depo:
         if sutun not in [s["name"] for s in self._db.execute(f"PRAGMA table_info({tablo})")]:
             self._db.execute(f"ALTER TABLE {tablo} ADD COLUMN {sutun} {tanim}")
 
+    @property
+    def degisiklik(self) -> int:
+        return self._db.total_changes
+
+    def yedek(self) -> bytes:
+        with self._kilit:
+            return self._db.serialize()
+
     def kapat(self):
         self._db.close()
 
@@ -105,6 +113,17 @@ class Depo:
         except sqlite3.IntegrityError:
             raise KayitHatasi("Bu kullanıcı adı alınmış, başka bir ad dene.") from None
 
+    def sifresiz_ac(self, ad: str) -> int:
+        """Tek kişilik web sürümü için: yalnızca adla hesap açar, şifreyle girilemez."""
+        ad = ad.strip()
+        if not ad:
+            raise KayitHatasi("Bir ad yaz.")
+        with self._kilit, self._db:
+            return self._db.execute(
+                "INSERT INTO kullanici (ad, ad_sade, tuz, ozet) VALUES (?, ?, ?, ?)",
+                (ad, sadelestir(ad), b"", b""),
+            ).lastrowid
+
     def giris_yap(self, ad: str, sifre: str) -> int:
         with self._kilit:
             s = self._db.execute(
@@ -112,7 +131,7 @@ class Depo:
             ).fetchone()
         tuz = s["tuz"] if s else b"\0" * 16
         ozet = _ozetle(sifre, tuz)
-        if not s or not hmac.compare_digest(ozet, s["ozet"]):
+        if not s or not s["ozet"] or not hmac.compare_digest(ozet, s["ozet"]):
             raise KayitHatasi("Kullanıcı adı veya şifre yanlış.")
         return s["id"]
 

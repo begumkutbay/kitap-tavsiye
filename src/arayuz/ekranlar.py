@@ -147,7 +147,9 @@ def hesap(uyg) -> ft.Control:
                 for a, t in TEMALAR.items()], wrap=True, spacing=12, run_spacing=12),
         ft.Switch(label="Koyu görünüm", value=bool(kullanici["koyu_tema"]),
                   on_change=lambda e: uyg.tema_degistir(koyu=e.control.value)),
-        ft.Row([ft.OutlinedButton("Çıkış yap", icon=ft.Icons.LOGOUT, on_click=lambda e: uyg.oturum_kapat())]),
+        soluk("Kitapların ve puanların yalnızca bu tarayıcıda saklanır. Site verilerini silersen "
+              "onlar da silinir.", 13, visible=uyg.tek_kisilik),
+        ft.Row(visible=not uyg.tek_kisilik, controls=[ft.OutlinedButton("Çıkış yap", icon=ft.Icons.LOGOUT, on_click=lambda e: uyg.oturum_kapat())]),
     )
     icerik.width = 620 if uyg.genis else None
     return ft.Row([icerik]) if uyg.genis else icerik

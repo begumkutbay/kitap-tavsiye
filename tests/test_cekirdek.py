@@ -183,3 +183,29 @@ def test_tema_kaydi(depo, kullanici):
     depo.tema_kaydet(kullanici, "bal", False)
     k = depo.kullanici(kullanici)
     assert (k["tema"], k["koyu_tema"]) == ("bal", 0)
+
+
+def test_tarayici_deposu_yeniden_acilinca_korunur():
+    from kitap import tarayici
+
+    class Tercih(dict):
+        async def get(self, a):
+            return dict.get(self, a)
+
+        async def set(self, a, d):
+            self[a] = d
+
+    async def calis():
+        t = Tercih()
+        d = await tarayici.ac(t)
+        gorev = asyncio.create_task(tarayici.izle(d, t, 0.01))
+        u = d.sifresiz_ac("Begüm")
+        d.oturum_kaydet(u)
+        d.puan_ver(u, bul(d, u, "Dune").id, 5)
+        await asyncio.sleep(0.05)
+        gorev.cancel()
+        y = await tarayici.ac(t)
+        assert y.oturum() == u and bul(y, u, "Dune").puan == 5
+        with pytest.raises(KayitHatasi):
+            y.giris_yap("Begüm", "")
+    asyncio.run(calis())

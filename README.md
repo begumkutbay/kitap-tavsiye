@@ -31,9 +31,16 @@ uv run flet run --android  # telefonda Flet uygulamasıyla, kurulum yapmadan
 uv run pytest              # testler
 ```
 
+## Web ve iPhone
+
+Uygulama <https://begumkutbay.github.io/kitap-tavsiye/> adresinde yayınlanır. iPhone'da Safari ile
+açıp **Paylaş > Ana Ekrana Ekle** dersen simgesi ana ekrana gelir. `main` dalına her gönderimde site
+kendiliğinden güncellenir. Python tarayıcının içinde çalışır; kitapların ve puanların yalnızca o
+tarayıcıda saklanır.
+
 ## APK alma
 
-GitHub'da **Actions > Test ve APK > Run workflow**. İş bitince APK, sayfanın altındaki *Artifacts*
+GitHub'da **Actions > Test, web ve APK > Run workflow**. İş bitince APK, sayfanın altındaki *Artifacts*
 bölümünde olur. `v2.0.0` gibi bir etiket gönderirsen APK kendiliğinden *Releases* sayfasına eklenir.
 
 Kendi bilgisayarında: `uv run flet build apk`

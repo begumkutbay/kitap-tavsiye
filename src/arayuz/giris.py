@@ -25,7 +25,9 @@ def giris_ekrani(uyg) -> ft.Control:
 
     def gonder(e):
         try:
-            if uye_ol:
+            if uyg.tek_kisilik:
+                kimlik = uyg.depo.sifresiz_ac(ad.value)
+            elif uye_ol:
                 if sifre.value != tekrar.value:
                     return hata_goster("Şifreler birbiriyle aynı değil.")
                 kimlik = uyg.depo.kayit_ol(ad.value, sifre.value)
@@ -47,6 +49,11 @@ def giris_ekrani(uyg) -> ft.Control:
     gecis.on_click = degistir
     for alan in (ad, sifre, tekrar):
         alan.on_submit = gonder
+
+    if uyg.tek_kisilik:
+        ad.label, ana.content = "Adın", "Başla"
+        sifre.visible = gecis.visible = False
+        not_.value, not_.visible = "Kitapların ve puanların yalnızca bu telefonda, tarayıcıda saklanır.", True
 
     form = ft.Container(
         padding=24,
