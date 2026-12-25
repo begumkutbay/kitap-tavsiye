@@ -1,14 +1,27 @@
 import flet as ft
 
+from kitap import bulut
 from kitap.depo import KayitHatasi
 from kitap.oneri import baslangic_secimi
 
 from .kapak import kapak
 from .parcalar import baslik, soluk
+from .uyelik import uyelik_formu
 
 
 def giris_ekrani(uyg) -> ft.Control:
-    """Tek formda giriş ve üyelik."""
+    """Kapak panosu ve yanında (telefonda altında) form."""
+    form = uyelik_formu(uyg) if bulut.acik() else _cihaz_formu(uyg)
+    kitaplar = baslangic_secimi(uyg.depo.kitaplar(0), 15)
+    if uyg.genis:
+        return ft.Row([_duvar(kitaplar, 5, 118), form], spacing=56, vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                      alignment=ft.MainAxisAlignment.CENTER)
+    return ft.Column([_duvar(kitaplar[:4] if bulut.acik() else kitaplar[:8], 4, 78), form], spacing=0,
+                     horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+
+
+def _cihaz_formu(uyg) -> ft.Control:
+    """Bulut ayarlı değilken: hesap yalnızca bu cihazda."""
     uye_ol = False
     ad = ft.TextField(label="Kullanıcı adı", autofocus=True)
     sifre = ft.TextField(label="Şifre", password=True, can_reveal_password=True)
@@ -55,7 +68,7 @@ def giris_ekrani(uyg) -> ft.Control:
         sifre.visible = gecis.visible = False
         not_.value, not_.visible = "Kitapların ve puanların yalnızca bu telefonda, tarayıcıda saklanır.", True
 
-    form = ft.Container(
+    return ft.Container(
         padding=24,
         content=ft.Column(
             [baslik("Kitap Tavsiye", 34),
@@ -65,12 +78,6 @@ def giris_ekrani(uyg) -> ft.Control:
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         ),
     )
-    kitaplar = baslangic_secimi(uyg.depo.kitaplar(0), 15)
-    if uyg.genis:
-        return ft.Row([_duvar(kitaplar, 5, 118), form], spacing=56, vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                      alignment=ft.MainAxisAlignment.CENTER)
-    return ft.Column([_duvar(kitaplar[:8], 4, 78), form], spacing=0,
-                     horizontal_alignment=ft.CrossAxisAlignment.CENTER)
 
 
 def _duvar(kitaplar, sutun: int, en: int) -> ft.Control:

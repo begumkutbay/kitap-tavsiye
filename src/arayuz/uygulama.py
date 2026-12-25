@@ -4,9 +4,9 @@ import asyncio
 
 import flet as ft
 
-from kitap import internet
+from kitap import bulut, internet
 from kitap.ag import AgHatasi, Istemci
-from kitap.depo import Depo
+from kitap.depo import Depo, KayitHatasi
 from kitap.model import Kitap
 
 from . import ekranlar, tema
@@ -31,19 +31,31 @@ class Uygulama:
         # Tarayıcıda aynı sunucuyu birden çok kişi kullanabilir; orada oturum hatırlanmaz.
         self.hatirla = self.tek_kisilik or not page.web
         self.kimlik: int | None = None
+        self.bulut: bulut.Bulut | None = None
+        self.esitleme = ""  # Hesap sayfasında gösterilen durum
+        self.esit_kilit = asyncio.Lock()
+        self.ilk_acilis = True
+        self.yerel_hesap: int | None = None
         self.sekme = 0
         self.son_en = page.width
         page.title = "Kitap Tavsiye"
         page.padding = 0
         tema.uygula(page)
         page.on_view_pop = lambda e: self.geri()
+        page.on_app_lifecycle_state_change = self._uygulama_durumu
         page.on_resize = lambda e: self._boyut_degisti()
 
         kayitli = depo.oturum() if self.hatirla else None
-        if kayitli and depo.kullanici(kayitli):
+        k = depo.kullanici(kayitli) if kayitli else None
+        if k and bulut.acik() and not k["bulut_id"]:
+            self.yerel_hesap = kayitli  # üyelikten önceki liste; formda hesaba taşınır
+            self._giris_goster()
+        elif k:
+            if k["bulut_id"] and bulut.acik():
+                self.bulut = bulut.Bulut(k["jeton"], lambda j: depo.jeton_kaydet(kayitli, j))
             self.oturum_ac(kayitli)
         else:
-            self.oturum_kapat()
+            self._giris_goster()
 
     # --- oturum -----------------------------------------------------------
     def oturum_ac(self, kimlik: int):
@@ -73,11 +85,101 @@ class Uygulama:
         self._menu_yerlestir()
         self.yenile()
         self.page.run_task(self._kapaklari_getir)
+        if self.bulut:
+            self.page.run_task(self._esitleme_dongusu, self.bulut)
+
+    async def bulutla_ac(self, oturum: bulut.Bulut, yerel: int | None):
+        """Üyelik ya da giriş başarılı: listeyi indir, istenirse cihazdakini ekle."""
+        kimlik = self.depo.bulut_hesabi(oturum.kimlik, oturum.ad, oturum.eposta)
+        gelen = await oturum.cek()
+        if gelen:
+            self.depo.birlestir(kimlik, gelen)
+        if yerel:
+            self.depo.birlestir(kimlik, self.depo.disari(yerel))
+        await oturum.yaz(self.depo.disari(kimlik))
+        if yerel:
+            self.depo.kullanici_sil(yerel)  # listesi artık hesapta
+        self.yerel_hesap = None
+        if self.hatirla:
+            self.depo.jeton_kaydet(kimlik, oturum.yenileme)
+            oturum.jeton_degisti = lambda j: self.depo.jeton_kaydet(kimlik, j)
+        self.bulut, self.esitleme = oturum, "Listelerin hesabında güncel."
+        self.oturum_ac(kimlik)
+
+    # --- eşitleme ---------------------------------------------------------
+    async def _esitle(self, oturum: bulut.Bulut):
+        async with self.esit_kilit:
+            if oturum is not self.bulut:
+                return
+            kimlik = self.kimlik
+            gelen = await oturum.cek()
+            degisti = bool(gelen) and self.depo.birlestir(kimlik, gelen)
+            giden = self.depo.disari(kimlik)
+            if giden != gelen:
+                await oturum.yaz(giden)
+            if degisti and self.kimlik == kimlik and len(self.page.views) == 1:
+                self._tema_uygula()
+                self.yenile()
+
+    async def _esitleme_dongusu(self, oturum: bulut.Bulut):
+        """Açılışta ve her değişiklikten kısa süre sonra eşitler; bağlantı yoksa bekler."""
+        son, bekle = -1, 0.0
+        while oturum is self.bulut:
+            if self.depo.surum != son:
+                surum = self.depo.surum
+                try:
+                    await self._esitle(oturum)
+                    son, bekle, yeni = surum, 1.0, "Listelerin hesabında güncel."
+                except bulut.OturumBitti:
+                    self.esitleme = "Oturumun sona erdi. Çıkış yapıp yeniden giriş yap, listen korunur."
+                    return
+                except KayitHatasi:
+                    bekle, yeni = 20.0, "Bağlantı yok. Değişikliklerin bağlanınca hesabına işlenecek."
+                if yeni != self.esitleme and oturum is self.bulut:
+                    self.esitleme = yeni
+                    if self.sekme == 3 and len(self.page.views) == 1:
+                        self.yenile()
+            await asyncio.sleep(bekle or 1.0)
+
+    async def _uygulama_durumu(self, e):
+        if e.state == ft.AppLifecycleState.RESUME and self.bulut:
+            try:
+                await self._esitle(self.bulut)
+            except (KayitHatasi, bulut.OturumBitti):
+                pass  # durum yazısını eşitleme döngüsü günceller
+
+    async def cikis_yap(self):
+        """Son değişiklikleri gönderir, sonra listeyi bu cihazdan kaldırır."""
+        oturum, kimlik = self.bulut, self.kimlik
+        if oturum:
+            try:
+                await self._esitle(oturum)
+                self.bulut = None
+                await oturum.cikis()
+            except (KayitHatasi, bulut.OturumBitti):
+                # Gönderilemeyen değişiklik kaybolmasın: liste cihazda kalır, girişte birleşir.
+                if self.bulut:
+                    self.bulut = None
+                    self.depo.jeton_kaydet(kimlik, "")
+                    return self.oturum_kapat()
+            self.depo.kullanici_sil(kimlik)
+        self.oturum_kapat()
+
+    async def hesabi_sil(self):
+        oturum, kimlik = self.bulut, self.kimlik
+        await oturum.hesap_sil()
+        self.bulut = None
+        self.depo.kullanici_sil(kimlik)
+        self.oturum_kapat()
 
     def oturum_kapat(self):
-        self.kimlik = None
+        self.kimlik, self.ilk_acilis = None, False
         if self.hatirla:
             self.depo.oturum_kaydet(None)
+        self._giris_goster()
+
+    def _giris_goster(self):
+        tema.uygula(self.page)
         self.page.theme_mode = ft.ThemeMode.DARK
         self.giris_genis = self.genis
         kok = self.page.views[0]
@@ -121,7 +223,7 @@ class Uygulama:
             self._menu_yerlestir()
             self.yenile()
         elif self.giris_genis != self.genis:
-            self.oturum_kapat()
+            self._giris_goster()
 
     def sekme_ac(self, sira: int):
         self.sekme = sira

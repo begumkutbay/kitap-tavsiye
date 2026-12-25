@@ -2,6 +2,7 @@ from collections import Counter
 
 import flet as ft
 
+from kitap.bulut import OturumBitti
 from kitap.depo import KayitHatasi
 from kitap.model import OKUMA_DURUMLARI, Kitap
 
@@ -108,6 +109,25 @@ def _tema_dugmesi(uyg, anahtar: str, tema, secili: bool, koyu: bool) -> ft.Contr
         ], spacing=8, tight=True))
 
 
+def _hesap_sil_sor(uyg):
+    hata = ft.Text("", color=ft.Colors.ERROR, visible=False)
+
+    async def sil(e):
+        try:
+            await uyg.hesabi_sil()
+        except (KayitHatasi, OturumBitti) as h:
+            hata.value, hata.visible = str(h) or "Oturumun bitmiş. Yeniden giriş yapıp dene.", True
+            return uyg.page.update()
+        uyg.page.pop_dialog()
+
+    uyg.page.show_dialog(ft.AlertDialog(
+        title="Hesabın silinsin mi?",
+        content=ft.Column([ft.Text("Hesabın, puanların ve bütün listelerin kalıcı olarak silinir. "
+                                   "Bu işlem geri alınamaz."), hata], tight=True, width=360),
+        actions=[ft.TextButton("Vazgeç", on_click=lambda e: uyg.page.pop_dialog()),
+                 ft.FilledButton("Hesabımı sil", on_click=sil)]))
+
+
 def hesap(uyg) -> ft.Control:
     kitaplar = uyg.kitaplar()
     puanlar = [k.puan for k in kitaplar if k.puan]
@@ -134,8 +154,16 @@ def hesap(uyg) -> ft.Control:
             ft.Text(str(n), width=24, text_align=ft.TextAlign.RIGHT, font_family="MetinKalin"),
         ], spacing=12) for ad, n in turler.most_common(6)],
     ], spacing=12, visible=bool(turler))
+    uye = bool(kullanici["bulut_id"])
+    kimlik_karti = ft.Row([
+        ft.CircleAvatar(content=ft.Text(kullanici["ad"][:1].upper(), size=26, font_family="Baslik",
+                                        color=ft.Colors.ON_PRIMARY_CONTAINER),
+                        radius=32, bgcolor=ft.Colors.PRIMARY_CONTAINER),
+        ft.Column([baslik(kullanici["ad"]), soluk(kullanici["eposta"], visible=uye)],
+                  spacing=0, tight=True, expand=True),
+    ], spacing=16)
     icerik = _sutun(
-        baslik(kullanici["ad"]),
+        kimlik_karti,
         ft.Container(
             bgcolor=ft.Colors.SURFACE_CONTAINER_LOW, border_radius=10, padding=16,
             content=ft.Column([
@@ -148,8 +176,13 @@ def hesap(uyg) -> ft.Control:
         ft.Switch(label="Koyu görünüm", value=bool(kullanici["koyu_tema"]),
                   on_change=lambda e: uyg.tema_degistir(koyu=e.control.value)),
         soluk("Kitapların ve puanların yalnızca bu tarayıcıda saklanır. Site verilerini silersen "
-              "onlar da silinir.", 13, visible=uyg.tek_kisilik),
-        ft.Row(visible=not uyg.tek_kisilik, controls=[ft.OutlinedButton("Çıkış yap", icon=ft.Icons.LOGOUT, on_click=lambda e: uyg.oturum_kapat())]),
+              "onlar da silinir.", 13, visible=uyg.tek_kisilik and not uye),
+        soluk(uyg.esitleme, 13, visible=uye and bool(uyg.esitleme)),
+        ft.Row([
+            ft.OutlinedButton("Çıkış yap", icon=ft.Icons.LOGOUT, visible=uye or not uyg.tek_kisilik,
+                              on_click=lambda e: uyg.page.run_task(uyg.cikis_yap)),
+            ft.TextButton("Hesabımı sil", visible=uye, on_click=lambda e: _hesap_sil_sor(uyg)),
+        ], wrap=True),
     )
     icerik.width = 620 if uyg.genis else None
     return ft.Row([icerik]) if uyg.genis else icerik

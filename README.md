@@ -35,8 +35,8 @@ uv run pytest              # testler
 
 Uygulama <https://begumkutbay.github.io/kitap-tavsiye/> adresinde yayınlanır. iPhone'da Safari ile
 açıp **Paylaş > Ana Ekrana Ekle** dersen simgesi ana ekrana gelir. `main` dalına her gönderimde site
-kendiliğinden güncellenir. Python tarayıcının içinde çalışır; kitapların ve puanların yalnızca o
-tarayıcıda saklanır.
+kendiliğinden güncellenir. Python tarayıcının içinde çalışır; veriler o tarayıcıda, üyelik açıksa hesabında da
+saklanır.
 
 ## APK alma
 
@@ -55,11 +55,17 @@ Puanların, favorilerin ve okuma listen bir zevk profiline dönüşür; 1 ve 2 p
 kitaplar ortak yazar, konu ve kategoriye göre sıralanır. Az kitapta geçen konular daha belirleyicidir.
 Rastgelelik yoktur. Kod: [`src/kitap/oneri.py`](src/kitap/oneri.py)
 
-## Veriler
+## Üyelik ve veriler
 
-Her şey cihazdaki bir SQLite dosyasında durur, sunucuya gönderilmez. Şifreler `scrypt` ile
+`src/kitap/bulut_ayar.py` doluysa e-posta ve şifreyle üye olunur. Listeler Supabase'de durur, her
+cihazda aynı görünür ve internet yokken de çalışır; değişiklikler bağlanınca gönderilir. Kurulum:
+`supabase/kurulum.sql` dosyasını Supabase SQL Editor'de çalıştır, proje adresini ve
+**Publishable key** değerini `bulut_ayar.py` içine yaz. Gizli anahtar (`sb_secret_...`) buraya yazılmaz.
+Herkes yalnızca kendi listesini görebilir ve hesabını uygulamadan silebilir.
+
+Ayar boşsa her şey yalnızca cihazdaki SQLite dosyasında durur. Bu durumda şifreler `scrypt` ile
 tuzlanarak özetlenir. İnternet araması, yazdığın kelimeleri Google Books ve Open
-Library'ye gönderir; katalogdaki kapaklar da aynı servislerden alınır. Cihazlar arası eşitleme yoktur.
+Library'ye gönderir; katalogdaki kapaklar da aynı servislerden alınır.
 
 ## Klasörler
 
