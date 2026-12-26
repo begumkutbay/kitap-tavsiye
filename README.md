@@ -14,7 +14,10 @@ yazıldı; aynı kod bilgisayarda, tarayıcıda ve telefonda çalışır.
 - **Kişiye özel öneri:** Her önerinin yanında nedeni yazar ("1984" gibi: distopya, toplum).
 - **Okuma listesi:** Okuyacağım, okuyorum, okudum; okuma ilerlemesi, favoriler ve 1-5 arası puan.
 - **Kapaklar:** Gerçek kapak bulunursa o, bulunmazsa kitaba özgü çizilmiş kapak.
-- **Notlar ve hedef:** Her kitaba not, yıllık okuma hedefi.
+- **Özet, alıntı ve not:** Kitabın altında kendi özetin, sayfa numaralı alıntıların ve notların.
+- **Okuma günlüğü:** O gün okuduğun sayfa, üst üste okuduğun günler ve kitabın ne zaman biteceği.
+- **Yıl özeti:** Bitirdiğin kitaplar, aylar, en sevdiklerin; görsel olarak kaydedilir ya da paylaşılır.
+- **Yıllık hedef:** Bu yıl kaç kitap bitirmek istediğin.
 - **Arama:** Türkçe karaktere takılmaz ("seker" yazınca "Şeker Portakalı" çıkar).
 - **İnternette arama:** Google Books ve Open Library'den kitap bulup kitaplığına ekler.
 - **Filtre ve sıralama:** Kategori, yıl, sayfa sayısı ve verdiğin puan.

@@ -6,15 +6,17 @@ from kitap.bulut import OturumBitti
 from kitap.depo import KayitHatasi
 from kitap.model import OKUMA_DURUMLARI, Kitap
 
+from .alinti import alinti_karti
 from .parcalar import baslik, bos_durum, izgara, soluk
 from .tema import TEMALAR
+from .yil import yil_gorunumu
 
 
 def _sutun(*parcalar) -> ft.Column:
     return ft.Column(list(parcalar), spacing=14, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
 
-BOLUMLER = {**OKUMA_DURUMLARI, "favori": "Favoriler", "eklediklerim": "Eklediklerim"}
+BOLUMLER = {**OKUMA_DURUMLARI, "favori": "Favoriler", "eklediklerim": "Eklediklerim", "alintilar": "Alıntılar"}
 
 
 class Listem:
@@ -31,15 +33,21 @@ class Listem:
             **{d: [k for k in hepsi if k.okuma == d] for d in OKUMA_DURUMLARI},
             "favori": [k for k in hepsi if k.favori],
             "eklediklerim": [k for k in hepsi if k.sahip],
+            "alintilar": [(k, a) for k in hepsi for a in k.alintilar],
         }
         secim = ft.Row(
             [ft.Chip(label=f"{ad} ({len(gruplar[b])})", selected=b == self.bolum, show_checkmark=False,
                      bgcolor=ft.Colors.SURFACE_CONTAINER, on_select=lambda e, b=b: self._sec(b))
              for b, ad in BOLUMLER.items()],
-            scroll=ft.ScrollMode.AUTO, spacing=8,
+            wrap=True, spacing=8, run_spacing=8,
         )
         secili = gruplar[self.bolum]
-        if secili:
+        if self.bolum == "alintilar":
+            govde = ft.Column([alinti_karti(self.uyg, k, a, kaynak=True) for k, a in secili], spacing=12,
+                              horizontal_alignment=ft.CrossAxisAlignment.STRETCH) if secili else bos_durum(
+                ft.Icons.FORMAT_QUOTE, "Henüz alıntın yok",
+                "Bir kitabın sayfasında Alıntılar'ı seçip sevdiğin cümleyi ekle.")
+        elif secili:
             govde = izgara([self.uyg.karo(k) for k in secili])
         elif self.bolum == "eklediklerim":
             govde = bos_durum(ft.Icons.LIBRARY_ADD, "Henüz kitap eklemedin",
@@ -224,6 +232,8 @@ def hesap(uyg) -> ft.Control:
             content=ft.Column([
                 ft.Row([soluk(a), ft.Text(d, font_family="MetinKalin")],
                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN) for a, d in satirlar], spacing=12)),
+        ft.Row([ft.OutlinedButton("Yıl özetim", icon=ft.Icons.CALENDAR_MONTH,
+                                  on_click=lambda e: uyg.sayfa_ac(yil_gorunumu(uyg)))]),
         zevk,
         ft.Text("Görünüm", size=19, font_family="Baslik"),
         ft.Row([_tema_dugmesi(uyg, a, t, a == kullanici["tema"], bool(kullanici["koyu_tema"]))

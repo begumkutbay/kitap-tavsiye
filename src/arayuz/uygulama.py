@@ -40,6 +40,8 @@ class Uygulama:
         self.son_en = page.width
         page.title = "Kitap Tavsiye"
         page.padding = 0
+        page.locale_configuration = ft.LocaleConfiguration(  # takvim ve kopyala/yapıştır menüsü
+            supported_locales=[ft.Locale("tr", "TR")], current_locale=ft.Locale("tr", "TR"))
         tema.uygula(page)
         page.on_view_pop = lambda e: self.geri()
         page.on_app_lifecycle_state_change = self._uygulama_durumu
@@ -242,7 +244,10 @@ class Uygulama:
         self.page.update()
 
     def detay_ac(self, kitap_id: int):
-        self.page.views.append(detay_gorunumu(self, kitap_id))
+        self.sayfa_ac(detay_gorunumu(self, kitap_id))
+
+    def sayfa_ac(self, gorunum: ft.View):
+        self.page.views.append(gorunum)
         self.page.update()
 
     def geri(self):

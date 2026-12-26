@@ -5,8 +5,10 @@ import flet as ft
 
 from kitap import oneri
 
+from .gunluk import gunluk_karti
 from .kapak import kapak
 from .parcalar import baslik, izgara, raf, soluk
+from .yil import yil_gorunumu
 
 
 def ana_sayfa(uyg) -> ft.Control:
@@ -26,6 +28,8 @@ def ana_sayfa(uyg) -> ft.Control:
             ft.ResponsiveRow([_devam_karti(uyg, k) for k in okunan[:4]], spacing=12, run_spacing=12),
         ], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
 
+    if gunluk := gunluk_karti(uyg, okunan):
+        bolumler.append(gunluk)
     if oneriler:
         bolumler.append(_hedef(uyg, kitaplar))
     bolumler.append(_kategoriler(uyg, kitaplar))
@@ -82,14 +86,17 @@ def _hedef(uyg, kitaplar) -> ft.Control:
     if hedef:
         satirlar.append(ft.ProgressBar(value=min(1, biten / hedef), bar_height=8, border_radius=4,
                                        color=ft.Colors.SECONDARY, bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST))
+    satirlar.append(ft.Row([
+        ft.OutlinedButton("Yıl özetim", on_click=lambda e: uyg.sayfa_ac(yil_gorunumu(uyg))),
+        ft.TextButton("Hedefi değiştir" if hedef else "Hedef koy", on_click=lambda e: _hedef_sor(uyg, hedef)),
+    ], wrap=True, spacing=8))
     return ft.Container(
         bgcolor=ft.Colors.SURFACE_CONTAINER_LOW, border_radius=14, padding=16,
         content=ft.Row([
             ft.Icon(ft.Icons.EMOJI_EVENTS_OUTLINED if biten < (hedef or 1) else ft.Icons.EMOJI_EVENTS,
                     color=ft.Colors.PRIMARY, size=30),
             ft.Column(satirlar, spacing=6, tight=True, expand=True),
-            ft.TextButton("Değiştir" if hedef else "Hedef koy", on_click=lambda e: _hedef_sor(uyg, hedef)),
-        ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+        ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.START))
 
 
 def _hedef_sor(uyg, hedef: int):
@@ -173,9 +180,9 @@ def _tanisma(uyg, kitaplar) -> ft.Control:
 
 
 def _devam_karti(uyg, k) -> ft.Control:
-    metin = f"%{k.ilerleme}"
+    metin = f"%{round(k.ilerleme)}"
     if k.sayfa:
-        metin = f"{k.sayfa * k.ilerleme // 100} / {k.sayfa} sayfa"
+        metin = f"{k.okunan_sayfa} / {k.sayfa} sayfa"
     return ft.Container(
         col={"xs": 12, "md": 6}, bgcolor=ft.Colors.SURFACE_CONTAINER_LOW, border_radius=12, padding=14,
         on_click=lambda e: uyg.detay_ac(k.id),

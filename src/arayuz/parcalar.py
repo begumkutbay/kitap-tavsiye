@@ -26,7 +26,7 @@ def eposta_gecerli(metin: str) -> bool:
 def durum_metni(k: Kitap) -> str:
     durum = []
     if k.okuma == "okuyorum" and k.ilerleme:
-        durum.append(f"%{k.ilerleme} okundu")
+        durum.append(f"%{round(k.ilerleme)} okundu")
     elif k.okuma:
         durum.append(OKUMA_DURUMLARI[k.okuma])
     if k.puan:

@@ -32,6 +32,12 @@ class Kitap:
     favori: bool = False
     okuma: str | None = None
     puan: int | None = None
-    ilerleme: int = 0  # okuma yüzdesi
+    ilerleme: float = 0  # okuma yüzdesi
     notlar: str = ""
     bitis: str | None = None  # "okudum" denen gün, YYYY-AA-GG
+    ozetim: str = ""
+    alintilar: list[dict] = field(default_factory=list)  # {"metin": str, "sayfa": int | None}
+
+    @property
+    def okunan_sayfa(self) -> int:
+        return round((self.sayfa or 0) * self.ilerleme / 100)
