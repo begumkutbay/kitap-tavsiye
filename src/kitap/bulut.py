@@ -14,6 +14,10 @@ MESAJLAR = {
     "validation_failed": "E-posta adresini kontrol et.",
     "email_not_confirmed": "Önce e-postana gelen bağlantıyla hesabını doğrula.",
     "signup_disabled": "Yeni üyelik şu an kapalı.",
+    "otp_expired": "Kod yanlış ya da süresi dolmuş. Yeni bir kod iste.",
+    "same_password": "Yeni şifren eskisinden farklı olmalı.",
+    "reauthentication_needed": "Güvenlik için çıkış yapıp yeniden giriş yap, sonra dene.",
+    "email_address_not_authorized": "Şifre e-postası henüz gönderilemiyor. Uygulamanın sahibine haber ver.",
     "over_request_rate_limit": "Çok fazla deneme yapıldı. Birkaç dakika sonra yeniden dene.",
     "over_email_send_rate_limit": "Çok fazla deneme yapıldı. Bir süre sonra yeniden dene.",
 }
@@ -56,7 +60,7 @@ class Bulut:
         try:
             return await ag.istek(yontem, bulut_ayar.URL.rstrip("/") + yol, govde, basliklar)
         except ag.AgHatasi:
-            raise BaglantiHatasi("İnternete ulaşılamadı. Bağlantını kontrol et.") from None
+            raise BaglantiHatasi("Sunucuya ulaşılamadı. İnternetin çalışıyorsa biraz sonra yeniden dene.") from None
 
     def _oturum(self, y: dict):
         self.erisim, self.bitis = y["access_token"], time.time() + y.get("expires_in", 3600)
@@ -90,6 +94,33 @@ class Bulut:
         if durum != 200:
             raise _hata(durum, y)
         self._oturum(y)
+
+    async def sifre_kodu_iste(self, eposta: str):
+        """Hesap varsa e-postaya tek kullanımlık kod gönderir. Hesabın olup olmadığını söylemez."""
+        durum, y = await self._istek("POST", "/auth/v1/recover", {"email": eposta})
+        if durum >= 500:
+            raise KayitHatasi("Kod e-postası gönderilemedi. Biraz sonra yeniden dene.")
+        if durum != 200:
+            raise _hata(durum, y)
+
+    async def kodla_gir(self, eposta: str, kod: str):
+        durum, y = await self._istek(
+            "POST", "/auth/v1/verify", {"type": "recovery", "email": eposta, "token": kod})
+        if durum != 200:
+            raise _hata(durum, y)
+        self._oturum(y)
+
+    async def _hesap_guncelle(self, govde: dict):
+        durum, y = await self._istek("PUT", "/auth/v1/user", govde, yetkili=True)
+        if durum != 200:
+            raise _hata(durum, y)
+
+    async def sifre_degistir(self, sifre: str):
+        await self._hesap_guncelle({"password": sifre})
+
+    async def ad_degistir(self, ad: str):
+        await self._hesap_guncelle({"data": {"ad": ad}})
+        self.ad = ad
 
     async def cek(self) -> dict | None:
         durum, y = await self._istek("GET", "/rest/v1/kitaplik?select=veri", yetkili=True)

@@ -6,6 +6,7 @@ import os
 import sqlite3
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 from .katalog import KATALOG
@@ -92,6 +93,10 @@ class Depo:
             self._sutun_ekle("kullanici", "bulut_id", "TEXT")
             self._sutun_ekle("kullanici", "eposta", "TEXT NOT NULL DEFAULT ''")
             self._sutun_ekle("kullanici", "jeton", "TEXT NOT NULL DEFAULT ''")
+            self._sutun_ekle("kullanici", "hedef", "INTEGER NOT NULL DEFAULT 0")
+            self._sutun_ekle("kullanici", "hedef_zaman", "REAL NOT NULL DEFAULT 0")
+            self._sutun_ekle("durum", "notlar", "TEXT NOT NULL DEFAULT ''")
+            self._sutun_ekle("durum", "bitis", "TEXT")
             self._sutun_ekle("durum", "zaman", "REAL NOT NULL DEFAULT 0")
             self._sutun_ekle("kitap", "zaman", "REAL NOT NULL DEFAULT 0")
             self._sutun_ekle("kitap", "kapak_arandi", "INTEGER NOT NULL DEFAULT 0")
@@ -156,8 +161,15 @@ class Depo:
     def kullanici(self, kullanici_id: int) -> sqlite3.Row | None:
         with self._kilit:
             return self._db.execute(
-                "SELECT id, ad, koyu_tema, tema, bulut_id, eposta, jeton FROM kullanici WHERE id = ?", (kullanici_id,)
+                "SELECT id, ad, koyu_tema, tema, bulut_id, eposta, jeton, hedef FROM kullanici WHERE id = ?", (kullanici_id,)
             ).fetchone()
+
+    def hedef_kaydet(self, kullanici_id: int, hedef: int):
+        """Bir yılda okunmak istenen kitap sayısı; 0 hedef yok demektir."""
+        with self._kilit, self._db:
+            self._db.execute("UPDATE kullanici SET hedef = ?, hedef_zaman = ? WHERE id = ?",
+                             (max(0, min(999, hedef)), time.time(), kullanici_id))
+            self.surum += 1
 
     # --- bulut hesabı -----------------------------------------------------
     def bulut_hesabi(self, bulut_id: str, ad: str, eposta: str) -> int:
@@ -195,8 +207,10 @@ class Depo:
                 "SELECT anahtar, zaman FROM silinen WHERE kullanici_id = ?", (kullanici_id,)).fetchall()
         return {
             "tema": {"ad": u["tema"], "koyu": bool(u["koyu_tema"]), "z": u["tema_zaman"]},
+            "hedef": {"n": u["hedef"], "z": u["hedef_zaman"]},
             "durum": {s["a"]: {"favori": s["favori"], "okuma": s["okuma"], "puan": s["puan"],
-                               "ilerleme": s["ilerleme"], "z": s["zaman"]} for s in durum},
+                               "ilerleme": s["ilerleme"], "notlar": s["notlar"], "bitis": s["bitis"],
+                               "z": s["zaman"]} for s in durum},
             "kitap": {f"{s['kaynak']}/{s['kaynak_id']}": {**{a: s[a] for a in KITAP_ALANLARI}, "z": s["zaman"]}
                       for s in kitap},
             "silinen": {s["anahtar"]: s["zaman"] for s in silinen},
@@ -210,6 +224,10 @@ class Depo:
             if t.get("z", 0) > once["tema"]["z"]:
                 self._db.execute("UPDATE kullanici SET tema = ?, koyu_tema = ?, tema_zaman = ? WHERE id = ?",
                                  (t["ad"], t["koyu"], t["z"], kullanici_id))
+            h = gelen.get("hedef") or {}
+            if h.get("z", 0) > once["hedef"]["z"]:
+                self._db.execute("UPDATE kullanici SET hedef = ?, hedef_zaman = ? WHERE id = ?",
+                                 (h["n"], h["z"], kullanici_id))
             silinen = dict(once["silinen"])
             for a, z in (gelen.get("silinen") or {}).items():
                 if z > silinen.get(a, -1):
@@ -220,11 +238,18 @@ class Depo:
                         """DELETE FROM kitap WHERE sahip = ? AND sahip != 0 AND kaynak = ? AND kaynak_id = ?
                            AND zaman <= ?""", (kullanici_id, kaynak, kaynak_id, z))
             for a, k in (gelen.get("kitap") or {}).items():
-                if k["z"] > silinen.get(a, -1) and a not in once["kitap"]:
-                    kaynak, kaynak_id = a.split("/", 1)
+                if k["z"] <= silinen.get(a, -1):
+                    continue
+                kaynak, kaynak_id = a.split("/", 1)
+                if a not in once["kitap"]:
                     alan = {x: k[x] for x in KITAP_ALANLARI}
                     alan["etiketler"] = [e for e in alan["etiketler"].split("|") if e]
                     self._kitap_yaz(Kitap(**alan, kaynak=kaynak, kaynak_id=kaynak_id, sahip=kullanici_id), k["z"])
+                elif k["z"] > once["kitap"][a]["z"]:
+                    self._db.execute(
+                        f"""UPDATE kitap SET {", ".join(f"{x} = ?" for x in KITAP_ALANLARI)}, zaman = ?
+                            WHERE sahip = ? AND kaynak = ? AND kaynak_id = ?""",
+                        (*[k[x] for x in KITAP_ALANLARI], k["z"], kullanici_id, kaynak, kaynak_id))
             for a, d in (gelen.get("durum") or {}).items():
                 eski = once["durum"].get(a)
                 if eski and d["z"] <= eski["z"]:
@@ -232,10 +257,11 @@ class Depo:
                 kaynak, kaynak_id = a.split("/", 1)
                 self._db.execute(
                     """INSERT OR REPLACE INTO durum
-                       (kullanici_id, kitap_id, favori, okuma, puan, ilerleme, zaman)
-                       SELECT ?, id, ?, ?, ?, ?, ? FROM kitap
+                       (kullanici_id, kitap_id, favori, okuma, puan, ilerleme, notlar, bitis, zaman)
+                       SELECT ?, id, ?, ?, ?, ?, ?, ?, ? FROM kitap
                        WHERE kaynak = ? AND kaynak_id = ? AND sahip IN (0, ?)""",
-                    (kullanici_id, d["favori"], d["okuma"], d["puan"], d["ilerleme"], d["z"],
+                    (kullanici_id, d["favori"], d["okuma"], d["puan"], d["ilerleme"],
+                     d.get("notlar", ""), d.get("bitis"), d["z"],
                      kaynak, kaynak_id, kullanici_id))
         return self.disari(kullanici_id) != once
 
@@ -281,7 +307,7 @@ class Depo:
         """Ortak katalog + kullanıcının kendi ekledikleri."""
         with self._kilit:
             satirlar = self._db.execute(
-                """SELECT k.*, d.favori, d.okuma, d.puan, d.ilerleme FROM kitap k
+                """SELECT k.*, d.favori, d.okuma, d.puan, d.ilerleme, d.notlar, d.bitis FROM kitap k
                    LEFT JOIN durum d ON d.kitap_id = k.id AND d.kullanici_id = ?
                    WHERE k.sahip IN (0, ?) ORDER BY k.id""",
                 (kullanici_id, kullanici_id),
@@ -291,6 +317,7 @@ class Depo:
             alan = dict(s)
             del alan["kapak_arandi"], alan["zaman"]
             alan["ilerleme"] = alan["ilerleme"] or 0
+            alan["notlar"] = alan["notlar"] or ""
             alan["etiketler"] = [e for e in alan["etiketler"].split("|") if e]
             alan["favori"] = bool(alan["favori"])
             sonuc.append(Kitap(**alan))
@@ -313,6 +340,18 @@ class Depo:
             with self._db:
                 self.surum += 1
                 return self._kitap_yaz(k, time.time()), True
+
+    def kitap_duzenle(self, kullanici_id: int, kitap_id: int, k: Kitap):
+        """Yalnızca kullanıcının kendi eklediği kitabı değiştirir."""
+        if not k.baslik.strip() or not k.yazar.strip():
+            raise KayitHatasi("Kitap adı ve yazar boş bırakılamaz.")
+        with self._kilit, self._db:
+            self._db.execute(
+                """UPDATE kitap SET baslik = ?, yazar = ?, kategori = ?, yil = ?, sayfa = ?, aciklama = ?,
+                   etiketler = ?, zaman = ? WHERE id = ? AND sahip = ? AND sahip != 0""",
+                (k.baslik.strip(), k.yazar.strip(), k.kategori, k.yil, k.sayfa, k.aciklama,
+                 "|".join(k.etiketler), time.time(), kitap_id, kullanici_id))
+            self.surum += 1
 
     def kitap_sil(self, kullanici_id: int, kitap_id: int):
         """Yalnızca kullanıcının kendi eklediği kitabı siler."""
@@ -342,7 +381,7 @@ class Depo:
 
     # --- favori, okuma listesi, puan -----------------------------------------
     def _durum_yaz(self, kullanici_id: int, kitap_id: int, alan: str, deger):
-        assert alan in ("favori", "okuma", "puan", "ilerleme")
+        assert alan in ("favori", "okuma", "puan", "ilerleme", "notlar", "bitis")
         with self._kilit, self._db:
             self._db.execute(
                 f"""INSERT INTO durum (kullanici_id, kitap_id, {alan}, zaman) VALUES (?, ?, ?, ?)
@@ -359,6 +398,10 @@ class Depo:
         if okuma is not None and okuma not in OKUMA_DURUMLARI:
             raise KayitHatasi("Geçersiz okuma durumu.")
         self._durum_yaz(kullanici_id, kitap_id, "okuma", okuma)
+        self._durum_yaz(kullanici_id, kitap_id, "bitis", date.today().isoformat() if okuma == "okudum" else None)
+
+    def not_yaz(self, kullanici_id: int, kitap_id: int, metin: str):
+        self._durum_yaz(kullanici_id, kitap_id, "notlar", metin.strip()[:3000])
 
     def ilerleme_yaz(self, kullanici_id: int, kitap_id: int, yuzde: int):
         self._durum_yaz(kullanici_id, kitap_id, "ilerleme", max(0, min(100, int(yuzde))))

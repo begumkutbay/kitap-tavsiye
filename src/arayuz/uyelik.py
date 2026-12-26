@@ -1,13 +1,12 @@
 """E-posta ve şifreyle üyelik ekranı (Supabase ayarlıysa kullanılır)."""
 
-import re
-
 import flet as ft
 
 from kitap.bulut import Bulut
 from kitap.depo import KayitHatasi
 
-from .parcalar import baslik, soluk
+from .parcalar import baslik, eposta_gecerli, soluk
+from .sifirlama import sifirlama_formu
 
 
 def uyelik_formu(uyg) -> ft.Control:
@@ -26,6 +25,7 @@ def uyelik_formu(uyg) -> ft.Control:
     ust, alt = baslik("", 30), soluk("", 15)
     gizlilik = soluk("E-postan ve listelerin hesabında saklanır, başkaları göremez. İstediğin an "
                      "Hesap sayfasından silebilirsin.", 13)
+    unuttum = ft.TextButton("Şifremi unuttum")
     gecis_soru, gecis = soluk("", 15), ft.TextButton("")
 
     def ciz():
@@ -34,6 +34,7 @@ def uyelik_formu(uyg) -> ft.Control:
                      else "Listelerin kaldığın yerde duruyor.")
         yazi.value = "Üye ol" if uye_ol else "Giriş yap"
         ad.visible = gizlilik.visible = uye_ol
+        unuttum.visible = not uye_ol
         sifre.helper = "En az 8 karakter" if uye_ol else None
         sifre.autofill_hints = ft.AutofillHint.NEW_PASSWORD if uye_ol else ft.AutofillHint.PASSWORD
         gecis_soru.value = "Zaten hesabın var mı?" if uye_ol else "Hesabın yok mu?"
@@ -41,7 +42,7 @@ def uyelik_formu(uyg) -> ft.Control:
 
     def goster(metin: str = "", bekle: bool = False):
         hata.value, hata.visible = metin, bool(metin)
-        halka.visible = dugme.disabled = gecis.disabled = bekle
+        halka.visible = dugme.disabled = gecis.disabled = unuttum.disabled = bekle
         uyg.page.update()
 
     async def gonder(e):
@@ -49,7 +50,7 @@ def uyelik_formu(uyg) -> ft.Control:
             return
         if uye_ol and not ad.value.strip():
             return goster("Adını yaz.")
-        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", eposta.value.strip()):
+        if not eposta_gecerli(eposta.value):
             return goster("Geçerli bir e-posta adresi yaz.")
         if len(sifre.value) < (8 if uye_ol else 1):
             return goster("Şifre en az 8 karakter olmalı." if uye_ol else "Şifreni yaz.")
@@ -70,13 +71,22 @@ def uyelik_formu(uyg) -> ft.Control:
         ciz()
         goster()
 
-    dugme.on_click, gecis.on_click = gonder, degistir
+    def girise_don(adres: str):
+        eposta.value, sifre.value = adres, ""
+        kutu.content = form
+        goster()
+
+    def sifirla(e):
+        kutu.content = sifirlama_formu(uyg, eposta.value, yerel if tasi.value else None, girise_don)
+        uyg.page.update()
+
+    dugme.on_click, gecis.on_click, unuttum.on_click = gonder, degistir, sifirla
     for alan in (ad, eposta, sifre):
         alan.on_submit = gonder
     ciz()
-    return ft.Container(
-        width=420, padding=24,
-        content=ft.AutofillGroup(ft.Column(
-            [ust, alt, ft.Container(height=6), ad, eposta, sifre, tasi, hata, dugme, gizlilik,
+    form = ft.AutofillGroup(ft.Column(
+            [ust, alt, ft.Container(height=6), ad, eposta, sifre, tasi, hata, dugme, unuttum, gizlilik,
              ft.Row([gecis_soru, gecis], alignment=ft.MainAxisAlignment.CENTER, spacing=2)],
-            tight=True, spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)))
+            tight=True, spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
+    kutu = ft.Container(form, width=420, padding=24)
+    return kutu

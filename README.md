@@ -14,6 +14,7 @@ yazıldı; aynı kod bilgisayarda, tarayıcıda ve telefonda çalışır.
 - **Kişiye özel öneri:** Her önerinin yanında nedeni yazar ("1984" gibi: distopya, toplum).
 - **Okuma listesi:** Okuyacağım, okuyorum, okudum; okuma ilerlemesi, favoriler ve 1-5 arası puan.
 - **Kapaklar:** Gerçek kapak bulunursa o, bulunmazsa kitaba özgü çizilmiş kapak.
+- **Notlar ve hedef:** Her kitaba not, yıllık okuma hedefi.
 - **Arama:** Türkçe karaktere takılmaz ("seker" yazınca "Şeker Portakalı" çıkar).
 - **İnternette arama:** Google Books ve Open Library'den kitap bulup kitaplığına ekler.
 - **Filtre ve sıralama:** Kategori, yıl, sayfa sayısı ve verdiğin puan.
@@ -62,6 +63,10 @@ cihazda aynı görünür ve internet yokken de çalışır; değişiklikler bağ
 `supabase/kurulum.sql` dosyasını Supabase SQL Editor'de çalıştır, proje adresini ve
 **Publishable key** değerini `bulut_ayar.py` içine yaz. Gizli anahtar (`sb_secret_...`) buraya yazılmaz.
 Herkes yalnızca kendi listesini görebilir ve hesabını uygulamadan silebilir.
+
+**Şifremi unuttum** e-postayla gelen kodla çalışır. Bunun için Supabase'de *Authentication > Emails >
+SMTP Settings* bölümüne bir e-posta hesabı bağla, sonra *Reset password* şablonunda bağlantı yerine
+`{{ .Token }}` kullan.
 
 Ayar boşsa her şey yalnızca cihazdaki SQLite dosyasında durur. Bu durumda şifreler `scrypt` ile
 tuzlanarak özetlenir. İnternet araması, yazdığın kelimeleri Google Books ve Open

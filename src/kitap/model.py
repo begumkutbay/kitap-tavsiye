@@ -33,3 +33,5 @@ class Kitap:
     okuma: str | None = None
     puan: int | None = None
     ilerleme: int = 0  # okuma yüzdesi
+    notlar: str = ""
+    bitis: str | None = None  # "okudum" denen gün, YYYY-AA-GG

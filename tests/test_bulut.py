@@ -12,6 +12,7 @@ class SahteSupabase:
 
     def __init__(self):
         self.uyeler, self.jetonlar, self.satirlar, self.kapali = {}, {}, {}, False
+        self.kodlar = {}
 
     def _oturum(self, eposta):
         n = len(self.jetonlar)
@@ -38,10 +39,23 @@ class SahteSupabase:
         if yol.endswith("grant_type=refresh_token"):
             e = self.jetonlar.pop(govde["refresh_token"], None)
             return self._oturum(e) if e else (400, {"error_code": "refresh_token_not_found"})
+        if yol == "/auth/v1/recover":
+            if govde["email"] in self.uyeler:
+                self.kodlar[govde["email"]] = "482910"
+            return 200, {}
+        if yol == "/auth/v1/verify":
+            if self.kodlar.pop(govde["email"], None) != govde["token"] or govde["type"] != "recovery":
+                return 403, {"error_code": "otp_expired"}
+            return self._oturum(govde["email"])
         e = self.jetonlar.get(basliklar.get("Authorization", "").removeprefix("Bearer "))
         if not e:
             return 401, {}
         kimlik = self.uyeler[e]["id"]
+        if yol == "/auth/v1/user" and yontem == "PUT":
+            if govde.get("password") == self.uyeler[e]["sifre"]:
+                return 422, {"error_code": "same_password"}
+            self.uyeler[e].update(govde.get("data", {}), sifre=govde.get("password", self.uyeler[e]["sifre"]))
+            return 200, {"id": kimlik}
         if yol.startswith("/rest/v1/kitaplik") and yontem == "GET":
             return 200, [{"veri": self.satirlar[kimlik]}] if kimlik in self.satirlar else []
         if yol.startswith("/rest/v1/kitaplik"):
@@ -147,3 +161,55 @@ def test_depoda_gizli_anahtar_yok(monkeypatch):
     monkeypatch.setattr(bulut_ayar, "URL", "https://ornek.supabase.co")
     monkeypatch.setattr(bulut_ayar, "ANAHTAR", "sb_secret_x")
     assert not bulut.acik()
+
+
+def test_sifre_sifirlama_ve_hesap_guncelleme(sunucu):
+    async def calis():
+        await bulut.Bulut().uye_ol("A", "a@ornek.com", "eskisifre1")
+        b = bulut.Bulut()
+        await b.sifre_kodu_iste("yok@ornek.com")  # hesabın olmadığını belli etmez
+        await b.sifre_kodu_iste("a@ornek.com")
+        with pytest.raises(KayitHatasi, match="Kod yanlış"):
+            await b.kodla_gir("a@ornek.com", "000000")
+        await b.sifre_kodu_iste("a@ornek.com")
+        await b.kodla_gir("a@ornek.com", "482910")
+        with pytest.raises(KayitHatasi, match="farklı"):
+            await b.sifre_degistir("eskisifre1")
+        await b.sifre_degistir("yenisifre1")
+        await b.ad_degistir("Begüm")
+        c = bulut.Bulut()
+        with pytest.raises(KayitHatasi):
+            await c.giris_yap("a@ornek.com", "eskisifre1")
+        await c.giris_yap("a@ornek.com", "yenisifre1")
+        assert c.ad == "Begüm"
+    asyncio.run(calis())
+
+
+def test_yeni_alanlar_esitlenir_ve_eski_surumle_uyumlu(tmp_path):
+    a, b = Depo(tmp_path / "a.db"), Depo(tmp_path / "b.db")
+    ua, ub = a.bulut_hesabi("x", "X", "x@x"), b.bulut_hesabi("x", "X", "x@x")
+    kid, _ = a.kitap_ekle(ua, Kitap("Taslak", "Yazar"))
+    b.birlestir(ub, a.disari(ua))
+    a.kitap_duzenle(ua, kid, Kitap("Taslak", "Yazar", sayfa=321, etiketler=["deniz"]))
+    a.okuma_yap(ua, kid, "okudum")
+    a.not_yaz(ua, kid, " çok güzel ")
+    a.hedef_kaydet(ua, 12)
+    b.birlestir(ub, a.disari(ua))
+    k = kitap(b, ub, "Taslak")
+    assert (k.sayfa, k.etiketler, k.notlar, b.kullanici(ub)["hedef"]) == (321, ["deniz"], "çok güzel", 12)
+    assert k.bitis and k.bitis == kitap(a, ua, "Taslak").bitis
+    # Önceki sürümün yazdığı belgede yeni alanlar yoktur.
+    eski = a.disari(ua)
+    del eski["hedef"]
+    for x in eski["durum"].values():
+        x.pop("notlar"), x.pop("bitis")
+    c = Depo(tmp_path / "c.db")
+    uc = c.bulut_hesabi("x", "X", "x@x")
+    assert c.birlestir(uc, eski) and kitap(c, uc, "Taslak").okuma == "okudum"
+
+
+def test_katalog_kitabi_duzenlenemez(tmp_path):
+    d = Depo(tmp_path / "d.db")
+    u = d.bulut_hesabi("x", "X", "x@x")
+    d.kitap_duzenle(u, kitap(d, u, "Dune").id, Kitap("Bozuk", "Bozuk"))
+    assert kitap(d, u, "Dune") and not kitap(d, u, "Bozuk")

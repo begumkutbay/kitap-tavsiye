@@ -1,5 +1,7 @@
 """Birden çok ekranda kullanılan küçük parçalar."""
 
+import re
+
 import flet as ft
 
 from kitap.model import OKUMA_DURUMLARI, Kitap
@@ -15,6 +17,10 @@ def baslik(metin: str, boyut: int = 26, **ek) -> ft.Text:
 
 def soluk(metin: str, boyut: int = 14, **ek) -> ft.Text:
     return ft.Text(metin, size=boyut, color=SOLUK, **ek)
+
+
+def eposta_gecerli(metin: str) -> bool:
+    return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", metin.strip()))
 
 
 def durum_metni(k: Kitap) -> str:

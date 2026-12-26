@@ -1,6 +1,7 @@
 import flet as ft
 
 from kitap import filtre, internet
+from kitap.metin import sadelestir
 
 from .parcalar import baslik, bos_durum, izgara, kitap_karosu, soluk
 
@@ -12,6 +13,7 @@ class Kesfet:
         self.uyg = uyg
         self.filtre = filtre.Filtre()
         self.arama_no = 0
+        self.internet_sonucu: list | None = None  # açık kalan internet araması
         self.kutu = ft.TextField(
             hint_text="Kitap, yazar veya konu ara", prefix_icon=ft.Icons.SEARCH, expand=True,
             on_change=self._yazildi, on_submit=self._internette_ara,
@@ -25,11 +27,15 @@ class Kesfet:
         )
 
     def ciz(self) -> ft.Control:
-        self._yerel_goster()
+        # Bir sonucun sayfasından dönünce internet araması yerinde dursun.
+        if self.internet_sonucu is None:
+            self._yerel_goster()
+        else:
+            self._internet_goster()
         return self.icerik
 
     def kategori_ayarla(self, ad: str):
-        self.kutu.value = ""
+        self.kutu.value, self.internet_sonucu = "", None
         self.filtre = filtre.Filtre(kategori=ad)
 
     def _yazildi(self, e):
@@ -43,6 +49,7 @@ class Kesfet:
         self.uyg.page.update()
 
     def _yerel_goster(self):
+        self.internet_sonucu = None
         self.arama_no += 1  # süren internet araması varsa sonucu artık geçersiz
         hepsi = self.uyg.kitaplar()
         adlar = list(dict.fromkeys(k.kategori for k in hepsi))
@@ -89,27 +96,42 @@ class Kesfet:
             return
         self.arama_no += 1
         no = self.arama_no
-        geri = ft.TextButton("Kitaplığıma dön", icon=ft.Icons.ARROW_BACK, on_click=self._geri)
+        self.internet_sonucu = None
         self.sonuc.controls = [
-            geri, ft.Row([ft.ProgressRing(width=20, height=20), soluk("İnternette aranıyor…")])]
+            self._geri_dugmesi(), ft.Row([ft.ProgressRing(width=20, height=20), soluk("İnternette aranıyor…")])]
         self.uyg.page.update()
         try:
             bulunan = await internet.ara(sorgu)
         except internet.AramaHatasi as h:
-            icerik = bos_durum(ft.Icons.WIFI_OFF, "Arama yapılamadı", str(h),
-                               ft.OutlinedButton("Yeniden dene", on_click=self._internette_ara))
-        else:
-            icerik = izgara([
-                kitap_karosu(k, self.uyg.karo_eni, tikla=lambda e, k=k: self._ekle(k),
-                             eylem=ft.IconButton(ft.Icons.ADD, tooltip="Kitaplığıma ekle", icon_size=18,
-                                                 icon_color="#FFFFFF", bgcolor="#99151527", width=36, height=36,
-                                                 padding=0, on_click=lambda e, k=k: self._ekle(k)))
-                for k in bulunan
-            ]) if bulunan else bos_durum(
-                ft.Icons.SEARCH_OFF, "Sonuç yok", "Farklı bir yazımla ya da yalnızca yazar adıyla dene.")
+            if no == self.arama_no:
+                self.sonuc.controls = [self._geri_dugmesi(), bos_durum(
+                    ft.Icons.WIFI_OFF, "Arama yapılamadı", str(h),
+                    ft.OutlinedButton("Yeniden dene", on_click=self._internette_ara))]
+                self.uyg.page.update()
+            return
         if no == self.arama_no:
-            self.sonuc.controls = [geri, icerik]
+            self.internet_sonucu = bulunan
+            self._internet_goster()
             self.uyg.page.update()
+
+    def _geri_dugmesi(self):
+        return ft.TextButton("Kitaplığıma dön", icon=ft.Icons.ARROW_BACK, on_click=self._geri)
+
+    def _internet_goster(self):
+        eklenen = {(sadelestir(k.baslik), sadelestir(k.yazar)) for k in self.uyg.kitaplar()}
+
+        def karo(k):
+            var = (sadelestir(k.baslik), sadelestir(k.yazar)) in eklenen
+            return kitap_karosu(
+                k, self.uyg.karo_eni, tikla=lambda e: self._ekle(k),
+                eylem=ft.IconButton(
+                    ft.Icons.CHECK if var else ft.Icons.ADD, tooltip="Kitaplığında" if var else "Kitaplığıma ekle",
+                    icon_size=18, icon_color="#FFFFFF", bgcolor="#2E6B4F" if var else "#99151527",
+                    width=36, height=36, padding=0, on_click=lambda e: self._ekle(k)))
+
+        self.sonuc.controls = [self._geri_dugmesi(), izgara([karo(k) for k in self.internet_sonucu])
+                               if self.internet_sonucu else bos_durum(
+            ft.Icons.SEARCH_OFF, "Sonuç yok", "Farklı bir yazımla ya da yalnızca yazar adıyla dene.")]
 
     def _ekle(self, k):
         kimlik, yeni = self.uyg.depo.kitap_ekle(self.uyg.kimlik, k)

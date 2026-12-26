@@ -1,9 +1,12 @@
+import asyncio
+
 import flet as ft
 
 from kitap import oneri
 from kitap.internet import magaza_baglantilari
 from kitap.model import OKUMA_DURUMLARI
 
+from .ekranlar import kitap_penceresi
 from .kapak import kapak, palet
 from .parcalar import baslik, raf, soluk
 
@@ -18,10 +21,26 @@ def detay_gorunumu(uyg, kitap_id: int) -> ft.View:
     arka = ft.Container(height=300, left=0, right=0, top=0)
     govde = ft.Column(spacing=24, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
+    yazilan = None  # henüz kaydedilmemiş not
+
+    def not_kaydet():
+        nonlocal yazilan
+        if yazilan is not None and uyg.kimlik:
+            uyg.depo.not_yaz(uyg.kimlik, kitap_id, yazilan)
+            yazilan = None
+
+    async def not_degisti(e):
+        nonlocal yazilan
+        yazilan = metin = e.control.value
+        await asyncio.sleep(1)
+        if yazilan == metin:
+            not_kaydet()
+
     def ciz():
         k = uyg.depo.kitap(uyg.kimlik, kitap_id)
 
         def yap(islem, deger):
+            not_kaydet()
             islem(uyg.kimlik, kitap_id, deger)
             ciz()
             uyg.page.update()
@@ -64,11 +83,17 @@ def detay_gorunumu(uyg, kitap_id: int) -> ft.View:
                 etiket,
                 ft.Slider(value=k.ilerleme, min=0, max=100, on_change=kaydir,
                           on_change_end=lambda e: uyg.depo.ilerleme_yaz(
-                              uyg.kimlik, kitap_id, int(e.control.value)))], spacing=0))
+                              uyg.kimlik, kitap_id, int(e.control.value))),
+                ft.Row([ft.OutlinedButton("Kitabı bitirdim", icon=ft.Icons.CHECK,
+                                          on_click=lambda e: yap(uyg.depo.okuma_yap, "okudum"))]),
+            ], spacing=0))
         if k.aciklama:
             govde.controls.append(ft.Column([
                 ft.Text("Açıklama", font_family="MetinKalin"),
                 ft.Text(k.aciklama, size=15, selectable=True)], spacing=8))
+        govde.controls.append(ft.TextField(
+            label="Notlarım", value=k.notlar, multiline=True, min_lines=2, max_lines=8, max_length=3000, counter="",
+            hint_text="Aklında kalan bir cümle, düşüncen…", on_change=not_degisti, on_blur=lambda e: not_kaydet()))
         govde.controls.append(ft.Column([
             ft.Text("Mağazada ara", font_family="MetinKalin"),
             soluk("Güncel fiyatı mağazanın kendi sayfasında görürsün.", 13),
@@ -90,7 +115,17 @@ def detay_gorunumu(uyg, kitap_id: int) -> ft.View:
             on_click=lambda e: yap(uyg.depo.favori_yap, not k.favori))]
         if k.sahip:
             gorunum.appbar.actions.append(ft.IconButton(
+                ft.Icons.EDIT_OUTLINED, tooltip="Kitabı düzenle", on_click=lambda e: duzenle(k)))
+            gorunum.appbar.actions.append(ft.IconButton(
                 ft.Icons.DELETE_OUTLINE, tooltip="Kitabı sil", on_click=lambda e: sil_sor(k)))
+
+    def duzenle(k):
+        def bitti():
+            ciz()
+            uyg.page.update()
+
+        not_kaydet()
+        kitap_penceresi(uyg, k, bitti)
 
     def sil_sor(k):
         def sil(e):
@@ -106,7 +141,7 @@ def detay_gorunumu(uyg, kitap_id: int) -> ft.View:
                      ft.FilledButton("Sil", on_click=sil)]))
 
     gorunum = ft.View(
-        route=f"/kitap/{kitap_id}", padding=0, scroll=ft.ScrollMode.AUTO,
+        route=f"/kitap/{kitap_id}", padding=0, data=not_kaydet, scroll=ft.ScrollMode.AUTO,
         appbar=ft.AppBar(
             leading=ft.IconButton(ft.Icons.ARROW_BACK, tooltip="Geri", on_click=lambda e: uyg.geri()),
             bgcolor=ft.Colors.TRANSPARENT),

@@ -1,4 +1,5 @@
 from collections import Counter
+from datetime import date
 
 import flet as ft
 
@@ -25,6 +26,8 @@ def ana_sayfa(uyg) -> ft.Control:
             ft.ResponsiveRow([_devam_karti(uyg, k) for k in okunan[:4]], spacing=12, run_spacing=12),
         ], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
 
+    if oneriler:
+        bolumler.append(_hedef(uyg, kitaplar))
     bolumler.append(_kategoriler(uyg, kitaplar))
 
     # Önerileri, onları doğuran kitaba göre raflara ayır.
@@ -62,6 +65,48 @@ def _karsilama(uyg, ad: str, kitaplar) -> ft.Control:
     ic = ft.Row([selam, sayilar]) if uyg.genis else ft.Column([selam, sayilar], spacing=16, tight=True)
     return ft.Container(ic, bgcolor=ft.Colors.PRIMARY_CONTAINER, border_radius=20,
                         padding=ft.Padding.symmetric(vertical=26, horizontal=30) if uyg.genis else 20)
+
+
+def _hedef(uyg, kitaplar) -> ft.Control:
+    """Bu yıl bitirilen kitap sayısı ve kullanıcının koyduğu hedef."""
+    yil = str(date.today().year)
+    biten = sum(k.okuma == "okudum" and (k.bitis or "").startswith(yil) for k in kitaplar)
+    hedef = uyg.depo.kullanici(uyg.kimlik)["hedef"]
+    if not hedef:
+        ana, alt = f"{yil} okuma hedefin", "Bu yıl kaç kitap bitirmek istersin?"
+    elif biten >= hedef:
+        ana, alt = f"{yil} hedefini tamamladın", f"{biten} kitap bitirdin, hedefin {hedef} idi."
+    else:
+        ana, alt = f"{yil} hedefin: {hedef} kitap", f"{biten} kitap bitirdin, {hedef - biten} kaldı."
+    satirlar = [ft.Text(ana, size=16, font_family="MetinKalin"), soluk(alt)]
+    if hedef:
+        satirlar.append(ft.ProgressBar(value=min(1, biten / hedef), bar_height=8, border_radius=4,
+                                       color=ft.Colors.SECONDARY, bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST))
+    return ft.Container(
+        bgcolor=ft.Colors.SURFACE_CONTAINER_LOW, border_radius=14, padding=16,
+        content=ft.Row([
+            ft.Icon(ft.Icons.EMOJI_EVENTS_OUTLINED if biten < (hedef or 1) else ft.Icons.EMOJI_EVENTS,
+                    color=ft.Colors.PRIMARY, size=30),
+            ft.Column(satirlar, spacing=6, tight=True, expand=True),
+            ft.TextButton("Değiştir" if hedef else "Hedef koy", on_click=lambda e: _hedef_sor(uyg, hedef)),
+        ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+
+
+def _hedef_sor(uyg, hedef: int):
+    alan = ft.TextField(label="Kitap sayısı", value=str(hedef or ""), autofocus=True, max_length=3, counter="",
+                        keyboard_type=ft.KeyboardType.NUMBER, input_filter=ft.NumbersOnlyInputFilter(),
+                        helper="Boş bırakırsan hedef kalkar.")
+
+    def kaydet(e):
+        uyg.depo.hedef_kaydet(uyg.kimlik, int(alan.value or 0))
+        uyg.page.pop_dialog()
+        uyg.yenile()
+
+    alan.on_submit = kaydet
+    uyg.page.show_dialog(ft.AlertDialog(
+        title="Yıllık okuma hedefi", content=ft.Column([alan], tight=True, width=320),
+        actions=[ft.TextButton("Vazgeç", on_click=lambda e: uyg.page.pop_dialog()),
+                 ft.FilledButton("Kaydet", on_click=kaydet)]))
 
 
 KATEGORI_GORUNUMU = {

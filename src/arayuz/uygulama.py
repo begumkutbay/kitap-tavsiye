@@ -132,9 +132,10 @@ class Uygulama:
                     son, bekle, yeni = surum, 1.0, "Listelerin hesabında güncel."
                 except bulut.OturumBitti:
                     self.esitleme = "Oturumun sona erdi. Çıkış yapıp yeniden giriş yap, listen korunur."
+                    self.bildir(self.esitleme)
                     return
                 except KayitHatasi:
-                    bekle, yeni = 20.0, "Bağlantı yok. Değişikliklerin bağlanınca hesabına işlenecek."
+                    bekle, yeni = 20.0, "Sunucuya ulaşılamıyor. Değişikliklerin bağlanınca hesabına işlenecek."
                 if yeni != self.esitleme and oturum is self.bulut:
                     self.esitleme = yeni
                     if self.sekme == 3 and len(self.page.views) == 1:
@@ -246,7 +247,9 @@ class Uygulama:
 
     def geri(self):
         if len(self.page.views) > 1:
-            self.page.views.pop()
+            kaydet = self.page.views.pop().data
+            if kaydet:
+                kaydet()  # yazılmakta olan not kaybolmasın
             self.yenile()
 
     # --- ekranların ortak kullandıkları ---------------------------------------
